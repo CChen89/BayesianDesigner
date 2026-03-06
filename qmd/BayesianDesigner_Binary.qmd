@@ -1,0 +1,391 @@
+---
+title: "Bayesian Clinical Trial Report"
+subtitle: "Unified Template: Binary Endpoint (RD & OR)"
+format: 
+  html:
+    toc: true
+    page-layout: full
+    code-fold: true
+    df-print: kable
+    theme: cosmo
+    self-contained: true
+params:
+  # ============================================================================
+  # 1. STAGE CONTROL & METHOD
+  # ============================================================================
+  DesignStage: true
+  InterimStage: false
+  
+  # "Napprox" = Closed-form Normal Approximation (Fast)
+  # "mc"      = Monte Carlo Simulation of Beta Posteriors (Rigorous)
+  analysis_method: "Napprox" 
+  
+  # "RD" = Risk Difference (p_t - p_c)
+  # "OR" = Odds Ratio (p_t / (1-p_t)) / (p_c / (1-p_c))
+  effect_measure: "RD"
+
+  # ============================================================================
+  # 2. DATA ASSUMPTIONS (Binary)
+  # ============================================================================
+  randomization_ratio: 1   # Treatment : Control
+  
+  # Baseline Response Rate for Control (Used for Power & T1E Fixed Scenarios)
+  base_p_c: 0.20
+
+  # ============================================================================
+  # 3. ANALYSIS PRIORS (Beta Distribution)
+  #    Beta(1,1) is Uniform (Vague). Beta(0.5, 0.5) is Jeffreys.
+  # ============================================================================
+  prior_a_t: 1.0
+  prior_b_t: 1.0          
+  prior_a_c: 1.0
+  prior_b_c: 1.0
+
+  # ============================================================================
+  # 4. SUCCESS CRITERIA
+  #    IMPORTANT: If effect_measure = "OR", dTPP must be a ratio (e.g. 1.0, 1.5).
+  #    If effect_measure = "RD", dTPP must be a difference (e.g. 0.0, 0.10).
+  # ============================================================================
+  criteria:
+    value:
+      - name: "Primary (Superiority)"
+        dTPP: 0.0          # If OR, set this to 1.0
+        direction: "higher"
+        etas: [0.95, 0.975]      
+        eta_interim: 0.975       
+      
+      - name: "Secondary (Clinical Relevance)"
+        dTPP: 0.10         # If OR, set this to e.g. 1.3
+        direction: "higher"
+        etas: [0.80, 0.90]
+        eta_interim: 0.80
+
+  # ============================================================================
+  # 5. DESIGN SETTINGS (Sample Size & Scenarios)
+  # ============================================================================
+  design_n_min: 50
+  design_n_max: 200
+  design_n_step: 25
+  
+  # --- Fixed Truth Scenarios ---
+  null_effect: 0.0         # True Diff=0.0 (RD) or True Ratio=1.0 (OR)
+  design_effect: 0.15      # True Diff=0.15 (RD) or True Ratio=1.5 (OR)
+  
+  # --- Variable Truth Scenarios (Beta Distributions) ---
+  assure_a_t: 35
+  assure_b_t: 65
+  assure_a_c: 20
+  assure_b_c: 80
+  
+  atie_a_t: 20
+  atie_b_t: 80
+  atie_a_c: 20
+  atie_b_c: 80
+
+  # ============================================================================
+  # 6. SIMULATION SETTINGS
+  # ============================================================================
+  nsim: 5000               
+  inner_nsim: 2000         
+---
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+library(knitr)
+library(DT)
+library(kableExtra)
+library(data.table)
+library(scales) 
+
+set.seed(42)
+
+# --- CORE MATH FUNCTION (Calculates Probability of Success for Binary) ---
+calc_posterior_probs_bin <- function(y_t_vec, y_c_vec, n_t, n_c, 
+                                     criteria_list, method, measure, inner_nsim,
+                                     prior_a_t, prior_b_t, prior_a_c, prior_b_c) {
+  
+  nsim <- length(y_t_vec)
+  
+  # 1. Calculate Exact Beta Posterior Parameters
+  alpha_t <- prior_a_t + y_t_vec
+  beta_t  <- prior_b_t + n_t - y_t_vec
+  alpha_c <- prior_a_c + y_c_vec
+  beta_c  <- prior_b_c + n_c - y_c_vec
+  
+  results <- list()
+  
+  # ============================================================================
+  # PATH A: NORMAL APPROXIMATION (Closed-Form)
+  # ============================================================================
+  if (method == "Napprox") {
+    
+    if (measure == "RD") {
+      # Risk Difference (Moments of Beta)
+      mu_t <- alpha_t / (alpha_t + beta_t)
+      mu_c <- alpha_c / (alpha_c + beta_c)
+      v_t <- (alpha_t * beta_t) / ( ((alpha_t + beta_t)^2) * (alpha_t + beta_t + 1) )
+      v_c <- (alpha_c * beta_c) / ( ((alpha_c + beta_c)^2) * (alpha_c + beta_c + 1) )
+      
+      mu_effect <- mu_t - mu_c
+      v_effect  <- v_t + v_c
+      
+      for(crit in criteria_list) {
+        score <- (crit$dTPP - mu_effect) / sqrt(v_effect)
+        prob_vec <- pnorm(score, lower.tail = (crit$direction == "lower"))
+        results[[crit$name]] <- prob_vec
+      }
+      
+    } else if (measure == "OR") {
+      # Odds Ratio (Moments of Log-Odds using Digamma/Trigamma)
+      # E[log(p/(1-p))] = digamma(alpha) - digamma(beta)
+      # V[log(p/(1-p))] = trigamma(alpha) + trigamma(beta)
+      mu_log_t <- digamma(alpha_t) - digamma(beta_t)
+      mu_log_c <- digamma(alpha_c) - digamma(beta_c)
+      
+      v_log_t <- trigamma(alpha_t) + trigamma(beta_t)
+      v_log_c <- trigamma(alpha_c) + trigamma(beta_c)
+      
+      mu_log_or <- mu_log_t - mu_log_c
+      v_log_or  <- v_log_t + v_log_c
+      
+      for(crit in criteria_list) {
+        # Transform threshold to log scale
+        log_dtpp <- log(crit$dTPP)
+        score <- (log_dtpp - mu_log_or) / sqrt(v_log_or)
+        prob_vec <- pnorm(score, lower.tail = (crit$direction == "lower"))
+        results[[crit$name]] <- prob_vec
+      }
+    }
+    
+  } else {
+  # ============================================================================
+  # PATH B: EXACT BETA SIMULATION (Monte Carlo)
+  # ============================================================================
+    p_t_samples <- matrix(rbeta(nsim * inner_nsim, rep(alpha_t, each = inner_nsim), rep(beta_t, each = inner_nsim)), nrow = nsim, byrow = TRUE)
+    p_c_samples <- matrix(rbeta(nsim * inner_nsim, rep(alpha_c, each = inner_nsim), rep(beta_c, each = inner_nsim)), nrow = nsim, byrow = TRUE)
+    
+    if (measure == "RD") {
+      effect_samples <- p_t_samples - p_c_samples
+    } else {
+      effect_samples <- (p_t_samples * (1 - p_c_samples)) / (p_c_samples * (1 - p_t_samples))
+    }
+    
+    for(crit in criteria_list) {
+      if (crit$direction == "lower") {
+        prob_vec <- rowMeans(effect_samples < crit$dTPP)
+      } else {
+        prob_vec <- rowMeans(effect_samples > crit$dTPP)
+      }
+      results[[crit$name]] <- prob_vec
+    }
+  }
+  
+  return(results)
+}
+
+# --- VISUALIZATION FUNCTION ---
+viz_operating_characteristics <- function(data, target_power=0.80, target_alpha=0.05) {
+  dt_plot <- copy(data)
+  if("Power" %in% names(dt_plot)) setnames(dt_plot, "Power", "PoS")
+  
+  eta_cols <- grep("^Eta_", names(dt_plot), value = TRUE)
+  expr_parts_list <- lapply(eta_cols, function(col) paste0("eta[", gsub("Eta_","",col), "] == ", dt_plot[[col]]))
+  dt_plot[, Plot_Expression := do.call(paste, c(expr_parts_list, sep = " ~ ', ' ~ "))]
+  
+  measure_vars <- intersect(c("PoS", "Type1Error", "ATIE", "Assurance"), names(dt_plot))
+  long_dt <- melt(dt_plot, measure.vars = measure_vars, variable.name = "Metric", value.name = "Probability")
+  
+  cols <- c("PoS"="#377eb8", "Assurance"="#4daf4a", "Type1Error"="#e41a1c", "ATIE"="#ff7f00") 
+  lines <- c("PoS"="solid", "Assurance"="dotted", "Type1Error"="longdash", "ATIE"="dotdash")
+  shapes <- c("PoS"=16, "Assurance"=1, "Type1Error"=4, "ATIE"=8)
+  
+  u_N <- unique(long_dt$Total_N)
+  dodge_w <- if(length(u_N)>1) min(diff(sort(u_N))) * 0.15 else 1
+  pd <- position_dodge(width=dodge_w)
+
+  ggplot(long_dt, aes(x = Total_N, y = Probability, group=Metric)) +
+    geom_line(aes(color=Metric, linetype=Metric), linewidth=1, position=pd, alpha=0.8) +
+    geom_point(aes(color=Metric, shape=Metric), size=2.5, position=pd, alpha=0.9) +
+    geom_hline(yintercept=c(target_alpha, target_power), linetype="dashed", color="gray60", alpha=0.5) +
+    facet_wrap(~Plot_Expression, labeller=label_parsed) +
+    scale_y_continuous(labels=percent_format(accuracy=1), limits=c(0,1)) +
+    scale_x_continuous(breaks = function(x) unique(floor(pretty(x)))) +
+    scale_color_manual(values=cols) + scale_linetype_manual(values=lines) + scale_shape_manual(values=shapes) +
+    theme_bw(base_size=14) +
+    theme(legend.position="bottom", strip.background=element_rect(fill="#f8f9fa"), panel.grid.minor.x=element_blank()) +
+    labs(title="Operating Characteristics", x="Total Sample Size", y="Probability")
+}
+```
+
+```{r}
+#| label: display-criteria
+#| echo: false
+#| results: asis
+
+criteria_list <- params$criteria$value
+n_criteria <- length(criteria_list)
+sym <- if(params$effect_measure == "RD") "\\Delta" else "OR"
+
+cat("The study will be considered a success if the posterior probability of the ", params$effect_measure, " meets the following conditions:\n\n")
+
+for (i in 1:n_criteria) {
+  crit <- criteria_list[[i]]
+  op <- if(crit$direction == "lower") "<" else ">"
+  cat(paste0(i, ". **", crit$name, ":** $P(", sym, " ", op, " ", crit$dTPP, " \\mid \\text{Data}) > \\eta_{", i, "}$\n"))
+}
+cat("\n")
+```
+
+```{r}
+#| label: design-logic
+#| eval: !expr params$DesignStage
+#| include: false
+
+# ==============================================================================
+# 1. HELPER: SIMULATE BINARY BATCH AND CHECK
+# ==============================================================================
+run_sim_and_check_bin <- function(n_t, n_c, 
+                                  scenario_type, 
+                                  p_c_fixed, effect_fixed, 
+                                  a_t, b_t, a_c, b_c,     
+                                  etas_vec, nsim) {
+  
+  # A. Generate Truth Probabilities
+  if (scenario_type == "fixed") {
+    true_p_c <- rep(p_c_fixed, nsim)
+    
+    # Calculate True p_t based on desired effect measure
+    if (params$effect_measure == "RD") {
+      true_p_t <- true_p_c + effect_fixed
+    } else {
+      # effect_fixed is an Odds Ratio
+      odds_c <- true_p_c / (1 - true_p_c)
+      odds_t <- odds_c * effect_fixed
+      true_p_t <- odds_t / (1 + odds_t)
+    }
+  } else {
+    true_p_c <- rbeta(nsim, shape1 = a_c, shape2 = b_c)
+    true_p_t <- rbeta(nsim, shape1 = a_t, shape2 = b_t)
+  }
+  
+  # Bounds check to prevent numerical errors
+  true_p_t <- pmin(pmax(true_p_t, 0.0001), 0.9999)
+  true_p_c <- pmin(pmax(true_p_c, 0.0001), 0.9999)
+  
+  # B. Generate Data (Binomial Draws)
+  y_c <- rbinom(nsim, size = n_c, prob = true_p_c)
+  y_t <- rbinom(nsim, size = n_t, prob = true_p_t)
+  
+  # C. Get Posterior Probabilities
+  probs_list <- calc_posterior_probs_bin(
+    y_t_vec = y_t, y_c_vec = y_c, 
+    n_t = n_t, n_c = n_c, 
+    criteria_list = params$criteria$value, 
+    method = params$analysis_method, 
+    measure = params$effect_measure,
+    inner_nsim = params$inner_nsim,
+    prior_a_t = params$prior_a_t, prior_b_t = params$prior_b_t, 
+    prior_a_c = params$prior_a_c, prior_b_c = params$prior_b_c
+  )
+  
+  # D. Check Joint Success
+  combined_success <- rep(TRUE, nsim)
+  for(k in seq_along(params$criteria$value)) {
+    crit_name <- params$criteria$value[[k]]$name
+    thresh    <- etas_vec[k]
+    combined_success <- combined_success & (probs_list[[crit_name]] > thresh)
+  }
+  
+  return(mean(combined_success))
+}
+
+# ==============================================================================
+# 2. SETUP: CONSTRUCT SCENARIO GRID
+# ==============================================================================
+n_c_vec <- seq(params$design_n_min, params$design_n_max, by = params$design_n_step)
+
+eta_list <- list()
+for (i in seq_along(params$criteria$value)) {
+  crit <- params$criteria$value[[i]]
+  val  <- if(!is.null(crit$etas)) crit$etas else c(0.975)
+  eta_list[[paste0("Eta_", i)]] <- val
+}
+
+eta_grid_dt <- as.data.table(as.data.frame(eta_list))
+eta_grid_dt[, Scenario_ID := .I] 
+
+n_dt <- data.table(n_c = n_c_vec)
+n_dt[, `:=`(
+  n_t = ceiling(n_c * params$randomization_ratio),
+  Total_N = n_c + ceiling(n_c * params$randomization_ratio)
+)]
+
+PoSSce <- CJ(n_c = n_dt$n_c, Scenario_ID = eta_grid_dt$Scenario_ID)
+PoSSce <- merge(PoSSce, n_dt, by = "n_c")
+PoSSce <- merge(PoSSce, eta_grid_dt, by = "Scenario_ID")
+
+# ==============================================================================
+# 3. EXECUTE CALCULATION
+# ==============================================================================
+
+eta_cols <- grep("Eta_", names(PoSSce), value = TRUE)
+
+results_dt <- PoSSce[, {
+  current_etas <- as.numeric(.SD[, ..eta_cols])
+  
+  list(
+    Type1Error = run_sim_and_check_bin(
+      n_t, n_c, scenario_type = "fixed",
+      p_c_fixed = params$base_p_c, effect_fixed = params$null_effect,
+      a_t=0, b_t=0, a_c=0, b_c=0, etas_vec = current_etas, nsim = params$nsim
+    ),
+    PoS = run_sim_and_check_bin(
+      n_t, n_c, scenario_type = "fixed",
+      p_c_fixed = params$base_p_c, effect_fixed = params$design_effect,
+      a_t=0, b_t=0, a_c=0, b_c=0, etas_vec = current_etas, nsim = params$nsim
+    ),
+    Assurance = run_sim_and_check_bin(
+      n_t, n_c, scenario_type = "random_beta",
+      p_c_fixed=0, effect_fixed=0,
+      a_t = params$assure_a_t, b_t = params$assure_b_t,
+      a_c = params$assure_a_c, b_c = params$assure_b_c,
+      etas_vec = current_etas, nsim = params$nsim
+    ),
+    ATIE = run_sim_and_check_bin(
+      n_t, n_c, scenario_type = "random_beta",
+      p_c_fixed=0, effect_fixed=0,
+      a_t = params$atie_a_t, b_t = params$atie_b_t,
+      a_c = params$atie_a_c, b_c = params$atie_b_c,
+      etas_vec = current_etas, nsim = params$nsim
+    )
+  )
+}, by = 1:nrow(PoSSce)] 
+
+final_design_dt <- cbind(PoSSce, results_dt[, .(Type1Error, PoS, Assurance, ATIE)])
+```
+
+```{r}
+#| label: design-output
+#| eval: !expr params$DesignStage
+#| echo: false
+#| results: asis
+
+cat("## Operating Characteristics (Design)\n\n")
+
+cat("::: {.panel-tabset}\n\n")
+
+cat("## Visualization\n")
+p <- viz_operating_characteristics(final_design_dt, target_power=0.80, target_alpha=0.05)
+print(p)
+
+cat("\n\n## Data Table\n")
+datatable(final_design_dt, 
+          rownames = FALSE, 
+          filter = 'top',
+          options = list(pageLength = 10, autoWidth = TRUE, scrollX = TRUE)) %>%
+  formatPercentage(grep("Type1Error|PoS|Assurance|ATIE", names(final_design_dt), value=T), 1)
+
+cat("\n:::\n")
+```

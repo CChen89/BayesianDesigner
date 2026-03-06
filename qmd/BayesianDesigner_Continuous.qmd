@@ -1,0 +1,1022 @@
+---
+title: "Bayesian Probability of Success: 2-arm Design with One Continuous Primary Efficacy Endpoint"
+subtitle: "ABBV-932 Study M25-099 Design Report"
+author: "Chen Chen"
+format: 
+  html:
+    toc: TRUE
+    page-layout: full
+editor: visual
+date: today
+date-format: "MM/DD/YYYY"
+toc-location: left
+fig-dpi: 300
+number-sections: TRUE
+embed-resources: TRUE
+# --------------------------------------- #
+# ----- Parameters for User's Input ----- #
+# --------------------------------------- #
+# Figure Size #
+fig-height: 16
+fig-width: 12
+params:
+  
+  # ============================================================================ #
+  # 1. ANALYSIS CONTROL
+  # ============================================================================ #
+  
+  # Options: DesignStage for Sample Size Search or AnalysisStage for CPoS/PPoS calculate
+  DesignStage: TRUE 
+  AnalysisStage: FALSE
+  
+  # ============================================================================ #
+  # 2. GLOBAL ASSUMPTIONS (Used for Study Design and Interim Analysis)
+  # ============================================================================ #
+  
+  # ------------------------------------------------------- #
+  # Target Power and Type 1 error rate cutoff (figure only) #
+  # ------------------------------------------------------- #
+  target.power: 0.9 # targeted power
+  target.alpha: 0.05 # target alpha
+
+  # ============================================================================
+  # 3. PHASE 2 DATA INTEGRATION (NEW)
+  # ============================================================================
+  # Do you want to use Phase 2 data?
+  use_phase2: true
+  
+  # How to use it?
+  # "analysis"  -> Updates the Analysis Prior (Informative Prior for Ph3 Analysis)
+  # "assurance" -> Updates the Assurance Truth (Realistic Truth for Simulation)
+  # "both"      -> Updates Both
+  phase2_role: "Both"
+  
+  # Phase 2 Summary Statistics
+  ph2_n_t: 30
+  ph2_mean_t: -0.6
+  ph2_sd_t: 1.1
+  
+  ph2_n_c: 30
+  ph2_mean_c: 0.0
+  ph2_sd_c: 0.9
+
+  # ------------------------------------------------------------------------ #
+  # Joint bivariate normal-gamma prior on mean and precision, same as go/qed #
+  # ------------------------------------------------------------------------ #
+  BNGModel: FALSE
+  bng: 
+    value:
+      mu0: [0, 0]          # [Active prior mean, Placebo prior mean]
+      n0: [0.0001, 0.0001] # [Active prior ess, Placebo prior ess]
+      alpha0: [0.25, 0.25] # [Active prior shape, Placebo prior shape]
+      beta0: [0.1, 0.1]    # [Active prior scale, Placebo prior scale]
+      
+  # --------------------------------------- #
+  # Normal prior on mean and known variance #
+  # --------------------------------------- #
+  NNModel: TRUE
+  nn:  
+    value:
+      mu0: [0, 0] # prior mean on mean parameter [active, placebo]
+      sd0: [1000, 1000] # prior standard deviation on mean parameter [active, placebo]
+  
+  # ============================================================================
+  # SUCCESS CRITERIA
+  #    - 'etas': List of thresholds to test during DESIGN stage
+  #    - 'eta_interim': The SINGLE fixed threshold selected for INTERIM analysis
+  # ============================================================================
+  
+  criteria:
+    label: "Decision Criteria"
+    description: "Primary and secondary decision rules"
+    value:
+      - name: "Primary (Superiority)"
+        dTPP: 0.0                # Minimum TPP, i.e. Superior boundary: (Active - Placebo) < dTPP
+        direction: "lower"
+        # Posterior probability of active superior to placebo > eta i.e. P(Active - Placebo < dTPP) > eta
+        etas: [0.6, 0.8, 0.90]      # For Design Search and Calibration
+        eta_interim: 0.975       # For Interim/Final Decision
+      
+      # - name: "Secondary (Benefit)"
+      #   dTPP: -0.2               # Minimum TPP, i.e. Superior boundary: (Active - Placebo) < dTPP
+      #   direction: "lower"
+      #   # Posterior probability of active superior to placebo > eta i.e. P(Active - Placebo < dTPP) > eta
+      #   etas: [0.80, 0.90, 0.90]       # For Design Search and Calibration
+      #   eta_interim: 0.80        # For Interim/Final Decision
+  
+  # --------------------------------------------- #
+  # DECISION BOUNDARIES (Based on Predictive PoS) #
+  # --------------------------------------------- #
+  # If Predictive Power < futility_pp  --> STOP (Futility)
+  # If Predictive Power > efficacy_pp  --> STOP (Success/Efficacy)
+  # Else                               --> CONTINUE / CONSIDER
+  futility.pp: 0.20
+  efficacy.pp: 0.85
+  
+  ##########################################################################
+  
+  # ---------------------- Design Stage Setting -------------------------- #
+  
+  ##########################################################################
+
+  # ------------------------- #
+  # Parameters for Simulation #
+  # ------------------------- #
+  
+  n.min: 25 # minimum sample size in placebo arm
+  n.max: 25 # maximum sample size in placebo arm
+  n.step: 2 # increase from n.min to n.max by n.step
+  n.ratio: 1 # Treatment : Placebo
+  n.sim: 5000 # number of simlulations
+      
+  # ------------------------------------- #
+  # True Data Assumption for Trial Design #
+  # ------------------------------------- #
+  data.parms: 
+    value:
+      mu: [-2.0, 0.0] # [True Active mean, True Placebo mean]
+      sd: [9.8, 9.8] # [True Active SD, True Placebo SD]
+      # Options: "FALSE" (Uses t-distribution, realistic) 
+      #          "TRUE"  (Uses Normal distribution, optimistic)
+      KnownVar: FALSE
+  
+  # ----------------------------------- #
+  # Design Prior for Bayesian Assurance #
+  # ----------------------------------- #
+  # For Assurance (Varying Truth):
+  assurance.mu: [-2.5, 0.0]      # For Assurance (Mean of Truth), [active arm, placebo arm]
+  assurance.sd: [1, 1]     # For Assurance (SD of Truth), [active arm, placebo arm]
+  
+  # -------------------------------------------- #
+  # Design Prior for ATIE (Average Type I Error) #
+  # -------------------------------------------- # 
+  # Distribution of truth under H0 (e.g., small noise around 0)
+  ATIE.mu: [0.0, 0.0]
+  ATIE.sd: [0.05, 0.05]
+  
+  ##########################################################################
+  
+  # ----------------------- Interim Stage Setting ------------------------ #
+  
+  ##########################################################################
+  
+  # Planned Sample Size
+  n.trt: 120
+  n.plb: 120
+  
+  # -------------------------------------------------------------------- #
+  # Current data at Study End/Interim to estimate probability of success #
+  # -------------------------------------------------------------------- #
+  
+  CurrentData:
+    value:
+      mean: [-2.0, -0.4] # [active sample mean, placebo sample mean]
+      sd: [9.8, 9.8]     # [active sample SD, placebo sample SD]
+      n: [60, 60]        # [active sample size at interim, placebo sample size at interim]
+---
+
+## Model Specification
+
+For a 2-arm design with one continuous primary efficacy endpoint, the following Bayesian model(s) will be performed:
+
+::: {.content-visible when-meta="params.BNGModel"}
+### Joint Bivariate Normal-Gamma Prior on $(\mu_, \tau)$
+
+Suppose the observed data $X_i$ follows
+
+```{=latex}
+\begin{equation}
+\begin{aligned}
+X_i|\mu_i, \tau_i & \sim N\left(\mu_i, \frac{1}{\tau^2_i}\right)\\
+\left(\mu_c, \tau_c\right) & \sim NormalGamma\left(`r params$bng$mu0[2]`, `r params$bng$n0[2]`, `r params$bng$alpha0[2]`, `r params$bng$beta0[2]`\right) \\
+\left(\mu_t, \tau_t\right) & \sim NormalGamma\left(`r params$bng$mu0[1]`, `r params$bng$n0[1]`, `r params$bng$alpha0[1]`, `r params$bng$beta0[1]`\right)
+\end{aligned}
+\end{equation}
+```
+
+where $n_{0i}, \alpha_i, \beta_i >0$ and $i=c,t$ is treatment indicator where $c$ for placebo and $t$ for active.
+:::
+
+::: {.content-visible when-meta="params.NNModel"}
+### Normal Prior on $\mu$
+
+Suppose the observed data $X_i$ follows
+
+```{=latex}
+\begin{equation}
+\begin{aligned}
+X_c|\mu_c, \sigma_c & \sim N\left(\mu_c, \sigma^2_c\right)\\
+X_t|\mu_t, \sigma_t & \sim N\left(\mu_t, \sigma^2_t\right)\\
+\mu_c & \sim N\left(`r params$nn$mu0[2]`, `r params$nn$sd0[2]^2`\right)\\
+\mu_t & \sim N\left(`r params$nn$mu0[1]`, `r params$nn$sd0[1]^2`\right)
+\end{aligned}
+\end{equation}
+```
+
+where known standard deviation $\sigma_i >0$ and $i=c,t$ is treatment indicator where $c$ for placebo and $t$ for active.
+:::
+
+## Probability of Success
+
+```{r PoSCrit}
+#| echo: false
+#| message: false
+#| warning: false
+#| results: asis
+
+criteria_list <- params$criteria
+n_criteria <- length(criteria_list)
+
+cat("# Success Criteria Definition\n\n")
+cat("Trial success is defined based on the posterior probability of the treatment effect, where $\\Delta = \\mu_t - \\mu_c$.\n\n")
+
+if (n_criteria == 1) 
+{
+  # --- CASE 1: Single Criterion (Center Block) ---
+  cat("The study will be considered a success if:\n\n")
+  
+  crit <- criteria_list[[1]]
+  op <- if(crit$direction == "lower") "<" else ">"
+  
+  # Display generic formula with eta_1
+  cat("$$ P(\\Delta", op, crit$dTPP, "\\mid \\text{Data}) > \\eta_1 $$\n\n")
+  
+} else {
+  # --- CASE 2: Multiple Criteria (Numbered List) ---
+  cat("The study will be considered a success if **ALL** of the following conditions are met:\n\n")
+  
+  for (i in 1:n_criteria) {
+    crit <- criteria_list[[i]]
+    op <- if(crit$direction == "lower") "<" else ">"
+    
+    # Format: 1. **Name**: P(...) > eta_i
+    # We use \\eta_{i} to generate subscripts like eta_1, eta_2
+    cat(paste0("1. **", crit$name, ":** $P(\\Delta ", op, " ", crit$dTPP, " \\mid \\text{Data}) > \\eta_{", i, "}$\n"))
+  }
+  cat("\n")
+}
+```
+
+```{r LoadPackages}
+#| echo: FALSE
+#| message: false
+#| warning: false
+
+library(data.table)
+library(doFuture)
+library(doParallel)
+library(DT)
+library(ggplot2)
+library(ggiraph)
+```
+
+```{r DesignStage, eval = params$DesignStage}
+#| echo: FALSE
+#| message: false
+#| warning: false
+
+########################################################################
+
+# Normal-Normal Model # ---------------------
+
+########################################################################
+
+calc_posterior_probs <- function(mean_diff_vec, 
+                                 n_t, 
+                                 n_c, 
+                                 sigma = c(1, 1),
+                                 prior_mean_diff,
+                                 prior_var_diff, 
+                                 criteria_list, 
+                                 var_assumption) 
+{
+  
+  n.sim <- length(mean_diff_vec)
+  
+  sigma_t <- sigma[1]
+  sigma_c <- sigma[2]
+  
+  # 1. Variance Logic
+  if (var_assumption == "unknown") {
+    # Simulate estimated variances (Chi-Square) to mimic t-test
+    df_t <- n_t - 1
+    df_c <- n_c - 1
+    s2_t <- (sigma_t^2 * rchisq(n.sim, df_t)) / df_t
+    s2_c <- (sigma_c^2 * rchisq(n.sim, df_c)) / df_c
+    
+    var_data <- (s2_t / n_t) + (s2_c / n_c)
+    
+    # Satterthwaite Degrees of Freedom
+    v_t <- s2_t / n_t
+    v_c <- s2_c / n_c
+    df_analysis <- (v_t + v_c)^2 / ( (v_t^2/df_t) + (v_c^2/df_c) )
+    
+  } else {
+    # Known Variance (Normal Distribution)
+    var_data <- rep((sigma_t^2 / n_t) + (sigma_c^2 / n_c), n.sim)
+    df_analysis <- Inf 
+  }
+  
+  # 2. Bayesian Update
+  w_data   <- 1 / var_data
+  w_post   <- 1/prior_var_diff + w_data
+  mu_post  <- (1/prior_var_diff * prior_mean_diff + w_data * mean_diff_vec) / w_post
+  sd_post  <- sqrt(1 / w_post)
+  
+  # 3. Check Criteria
+  results <- list()
+  for(crit in criteria_list) {
+    score <- (crit$dTPP - mu_post) / sd_post
+    if (crit$direction == "lower") {
+      prob_vec <- pt(score, df = df_analysis)
+    } else {
+      prob_vec <- 1 - pt(score, df = df_analysis)
+    }
+    results[[crit$name]] <- prob_vec
+  }
+  
+  return(results)
+}
+
+# Define Helper: Single Scenario Simulation
+# ==============================================================================
+# HELPER: STANDALONE SIMULATION RUNNER
+# ==============================================================================
+# This function:
+#   1. Generates Truth (Scalar or Vector)
+#   2. Generates Data
+#   3. Calculates Posteriors
+#   4. Checks JOINT success against a vector of Etas
+run_sim_and_check <- function(n_t, 
+                              n_c, 
+                              mu_truth, 
+                              etas_vec,
+                              nsim, 
+                              sigma, 
+                              KnownVar, 
+                              prior_mean_diff, 
+                              prior_var_diff, 
+                              criteria_list) 
+{
+  
+  # A. Generate Truth (Handle Assurance vs Fixed)
+  if(length(mu_truth) == 1) {
+    deltas <- rep(mu_truth, nsim)
+  } else {
+    deltas <- mu_truth # Vector input (Assurance)
+  }
+  
+  # B. Generate Data
+  se_t <- sigma[1] / sqrt(n_t)
+  se_c <- sigma[2] / sqrt(n_c)
+  mean_diff <- rnorm(nsim, mean = deltas, sd = sqrt(se_t^2 + se_c^2))
+  
+  # C. Get Posterior Probabilities
+  probs_list <- calc_posterior_probs(mean_diff_vec = mean_diff, 
+                                     n_t = n_t, 
+                                     n_c = n_c, 
+                                     criteria_list = criteria_list,
+                                     var_assumption = if(KnownVar) "known" else "unknown", 
+                                     sigma = sigma, 
+                                     prior_mean_diff = prior_mean_diff, 
+                                     prior_var_diff = prior_var_diff)
+  
+  # D. Check Joint Success
+  # Intersection: (Crit1 > Eta1) AND (Crit2 > Eta2) ...
+  combined_success <- rep(TRUE, nsim)
+  
+  for(k in seq_along(criteria_list)) 
+  {
+    crit_name <- criteria_list[[k]]$name
+    threshold <- etas_vec[k] # Assumes order corresponds to criteria order
+    
+    combined_success <- combined_success & (probs_list[[crit_name]] > threshold)
+  }
+  
+  return(mean(combined_success))
+}
+
+
+#' Visualize Operating Characteristics with Math Labels and Integer Axis
+#'
+#' @param data A data.table containing Total_N, Power, Type1Error, and Eta_x columns.
+#' @param target_power Numeric. Horizontal reference line for PoS (default 0.80).
+#' @param target_alpha Numeric. Horizontal reference line for Type I Error (default 0.05).
+#' @param title_text String. Title of the plot.
+#'
+#' @return A ggplot object.
+viz_operating_characteristics <- function(data, 
+                                          target_power = 0.80, 
+                                          target_alpha = 0.05, 
+                                          title_text = "Operating Characteristics by Scenario") {
+  
+  # 1. Create a copy to avoid modifying original
+  dt_plot <- copy(data)
+  
+  # 2. Rename 'Power' to 'PoS' if it exists, to match user terminology
+  if ("Power" %in% names(dt_plot)) {
+    setnames(dt_plot, "Power", "PoS")
+  }
+  
+  # 3. Dynamically identify Eta columns
+  eta_cols <- grep("^Eta_", names(dt_plot), value = TRUE)
+  
+  # 4. Construct Plotmath Expressions for Facets
+  #    Converts "Eta_1" -> "eta[1] == value"
+  expr_parts_list <- lapply(eta_cols, function(col) {
+    idx <- gsub("Eta_", "", col) 
+    paste0("eta[", idx, "] == ", dt_plot[[col]])
+  })
+  
+  #    Combine with separator for parsing
+  dt_plot[, Plot_Expression := do.call(paste, c(expr_parts_list, sep = " ~ ', ' ~ "))]
+  
+  # 5. Reshape to Long Format
+  #    Look for PoS, Type1Error, and Assurance
+  measure_vars <- intersect(c("PoS", "Type1Error", "Assurance", "ATIE"), names(dt_plot))
+  
+  long_dt <- melt(dt_plot, 
+                  measure.vars = measure_vars,
+                  variable.name = "Metric", 
+                  value.name = "Probability")
+  
+  # 6. Define Styling
+  #    Map "PoS" specifically
+  custom_colors <- c("PoS" = "#377eb8",       # Blue
+                     "Assurance" = "#4daf4a", # Green
+                     "Type1Error" = "#e41a1c",# Red
+                     "ATIE" = "#ff7f00")      # Orange
+  
+  custom_lines  <- c("PoS" = "solid", 
+                     "Assurance" = "dotted",  
+                     "Type1Error" = "longdash",
+                     "ATIE" = "dotdash")
+  
+  custom_shapes <- c("PoS" = 16,        
+                     "Assurance" = 1,         
+                     "Type1Error" = 4,
+                     "ATIE" = 8)
+  
+  #    We look at the difference between sample sizes to determine how much to shift.
+  #    We take 15% of the smallest step size.
+  unique_ns <- sort(unique(dt_plot$Total_N))
+  if(length(unique_ns) > 1) {
+    min_step <- min(diff(unique_ns))
+    dodge_amount <- min_step * 0.15 
+  } else {
+    dodge_amount <- 1 # Fallback if only 1 N
+  }
+  
+  # Define the position object to apply to BOTH lines and points
+  pd <- position_dodge(width = dodge_amount)
+  
+  # 7. Generate Plot
+  p <- ggplot(long_dt, aes(x = Total_N, y = Probability)) +
+    
+    # Lines (Dodged)
+    geom_line(aes(color = Metric, linetype = Metric), 
+              linewidth = 1, 
+              position = pd,    # <--- Moves line horizontally
+              alpha = 0.8) +
+    
+    # Points (Dodged same amount so they stay on the line)
+    geom_point(aes(color = Metric, shape = Metric), 
+               size = 2.5, 
+               position = pd,   # <--- Moves point horizontally
+               alpha = 0.9) +
+    
+    # Thresholds
+    geom_hline(yintercept = target_alpha, linetype = "dashed", color = "gray50", alpha = 0.8) +
+    geom_hline(yintercept = target_power, linetype = "dashed", color = "gray50", alpha = 0.8) +
+    
+    # Facet with Parsed Labels (Math Formula)
+    facet_wrap(~Plot_Expression, labeller = label_parsed) +
+    
+    # --- Y-AXIS ---
+    scale_y_continuous(labels = scales::percent_format(accuracy = 1), limits = c(0, 1)) +
+    
+    # --- X-AXIS (Force Integers) ---
+    scale_x_continuous(breaks = function(x) unique(floor(pretty(x)))) +
+    
+    # Manual Scales
+    scale_color_manual(values = custom_colors) +
+    scale_linetype_manual(values = custom_lines) +
+    scale_shape_manual(values = custom_shapes) +
+    
+    theme_bw(base_size = 14) +
+    theme(
+      legend.position = "bottom",
+      strip.background = element_rect(fill = "#f8f9fa"),
+      strip.text = element_text(face = "bold", size = 11),
+      panel.grid.minor.x = element_blank() # Remove minor grid lines on X for cleaner look
+    ) +
+    
+    labs(
+      title = title_text,
+      # subtitle = "Facets represent posterior probability thresholds",
+      x = "Total Sample Size",
+      y = "Probability"
+    )
+  
+  return(p)
+}
+```
+
+```{r AnalysisStage}
+#| echo: false
+#| eval: !expr params$AnalysisStage
+#| message: false
+#| warning: false
+
+# =========================
+# Conditional PoS (CPoS): 
+# Predictive PoS (PPoS): P(success at end | current data)
+# Two-stage design; success rule: P(delta < dTPP | all data) > eta
+# =========================
+PoS.NN <- function(
+    # --- Current Data ---
+    n.plb.S1, n.trt.S1,           # Sample sizes collected so far
+    plb.obs.mean, trt.obs.mean,   # Means observed so far 
+    plb.sd.S1 = 1, trt.sd.S1 = 1, # observed SD at Interim (Stage 1)
+    
+    # --- Future Design ---
+    n.plb.S2, n.trt.S2,           # Sample sizes TO BE collected
+    plb.sd.S2 = NULL, trt.sd.S2 = NULL, # If NULL, defaults to assuming consistency with Current Data
+    
+    # --- Priors ---
+    prior.params = list(plb.prior.mu, 
+                        trt.prior.mu,
+                        plb.prior.sd, 
+                        trt.prior.sd), 
+    # --- Success Criteria ---
+    dTPP = 0,
+    eta = 0.9,
+    method = c("PPoS", "CPoS"),
+    
+    # *** NEW: CPoS Assumption ***
+    # "current": Assume future mean = current posterior mean
+    # "TPP": Assume future mean = Target Profile (dTPP)
+    # Numeric Value: Assume future mean = specific number (e.g., -0.3)
+    cpos.assumption = "current") 
+{
+  method <- match.arg(method)
+  
+  if (n.plb.S1 <= 0 || n.trt.S1 <= 0 || n.plb.S2 <= 0 || n.trt.S2 <= 0) stop("All n's must be positive.")
+  if (eta <= 0 || eta >= 1) stop("Success thereshold eta must be in (0,1).")
+  
+  # 1. Handle Future SD Defaults
+  # If user didn't specify a different future SD, use the current SD
+  
+  if(is.null(plb.sd.S2)) plb.sd.S2 <- plb.sd.S1
+  if(is.null(trt.sd.S2)) trt.sd.S2 <- trt.sd.S1
+  
+  # 2. Calculate Current & Future Variances
+  # Note: Future Variance uses the FUTURE SDs
+  V.S1 <- (plb.sd.S1^2 / n.plb.S1) + (trt.sd.S1^2 / n.trt.S1)
+  V.S2 <- (plb.sd.S2^2 / n.plb.S2) + (trt.sd.S2^2 / n.trt.S2)
+  
+  # 3. Update Current Posterior (Using Current Data)
+  prior.mu.diff <- prior.params$trt.prior.mu - prior.params$plb.prior.mu
+  prior.tau2 <- prior.params$plb.prior.sd^2 + prior.params$trt.prior.sd^2
+  
+  obs.mean.diff <- trt.obs.mean - plb.obs.mean
+  
+  var.post.S1 <- 1 / (1/prior.tau2 + 1/V.S1)
+  mean.post.S1 <- var.post.S1 * (prior.mu.diff/prior.tau2 + obs.mean.diff/V.S1)
+  
+  # 4. Determine Final Posterior Variance
+  # This uses V.S2 (which might use different SDs)
+  # Final posterior after both stages
+  var.post.final <- 1 / (1/var.post.S1 + 1/V.S2)
+
+  # 5. Calculate Influence Weights
+  w <- (1/var.post.S1) / (1/var.post.final)
+  
+  # 6. Define Success Boundary (Critical Value)
+  # Step A: What does the Final Posterior Mean need to be?
+  limit.final.post.mean <- dTPP - qnorm(eta) * sqrt(var.post.final)
+  
+  # Step B: What does the Future Observed Mean need to be to hit that limit? This is the "Goal" for the Future Observed Mean
+  required.S2.diff <- (limit.final.post.mean - w * mean.post.S1) / (1 - w)
+  
+  # 7. Setup Prediction Distribution
+  
+  if (method == "PPoS") {
+    # PPoS: Always centers on Current Posterior
+    # Variance adds uncertainty of current parameter
+    pred.mean <- mean.post.S1
+    pred.var  <- var.post.S1 + V.S2
+    
+  } else {
+    # CPoS: We fix the mean based on user assumption
+    
+    if (is.numeric(cpos.assumption)) {
+      # User provided a specific custom guess (e.g. -0.5)
+      pred.mean <- cpos.assumption
+    } else if (cpos.assumption == "TPP") {
+      # Assume the drug works exactly as targetted
+      pred.mean <- dTPP 
+    } else {
+      # Default: Assume future behaves like current posterior
+      pred.mean <- mean.post.S1
+    }
+    
+    # Variance is ONLY sampling noise (parameters fixed)
+    pred.var <- V.S2
+  }
+  
+  # 8. Calculate Probability
+  prob <- pnorm(required.S2.diff, mean = pred.mean, sd = sqrt(pred.var))
+  
+  # 8. Return List
+  return(list(
+    PoS = prob,                              # The PPoS or CPoS
+    required.future.diff = required.S2.diff, # The "Goal" for future data
+    current.post.mean = mean.post.S1,
+    current.post.sd = sqrt(var.post.S1),
+    pred.mean = pred.mean,
+    pred.sd = sqrt(pred.var)
+  ))
+}
+```
+
+::::::: {.content-visible when-meta="params.DesignStage"}
+## Operational Characteristics
+
+### Model for Data Generation
+
+```{=latex}
+\begin{equation}
+\begin{aligned}
+X_c & \sim N\left(`r params$data.parms$mu[2]`, `r params$data.parms$sd[2]^2`\right)\\
+X_t & \sim N\left(`r params$data.parms$mu[1]`, `r params$data.parms$sd[1]^2`\right)\\
+\end{aligned}
+\end{equation}
+```
+
+:::: {.content-visible when-meta="params.NNModel"}
+### Normal Prior on $\mu$
+
+The summary of simulation is given below
+
+```{r NNEval}
+#| echo: false
+#| eval: !expr params$DesignStage && params$NNModel
+#| message: false
+#| warning: false
+
+# Helper to update a normal prior with normal data
+# Returns list(mean, var)
+update_normal_prior <- function(prior_mean, prior_sd, data_mean, data_sd, data_n) {
+  prior_prec <- 1 / prior_sd^2
+  data_var   <- data_sd^2 / data_n
+  data_prec  <- 1 / data_var
+  
+  post_prec <- prior_prec + data_prec
+  post_var  <- 1 / post_prec
+  post_mean <- (prior_prec * prior_mean + data_prec * data_mean) / post_prec
+  
+  list(mean = post_mean, var = post_var, sd = sqrt(post_var))
+}
+
+# 2. Apply Phase 2 Data if requested
+ph2_info_text <- ""  # Initialize info text
+
+if (params$use_phase2) {
+  
+  # Calculate Posterior of Phase 2 (Starting from Vague Priors)
+  # We use the 'Vague' priors defined in params$nn as the starting point for Ph2 analysis
+  
+  post_ph2_t <- update_normal_prior(params$nn$mu0[1], params$nn$sd0[1], 
+                                    params$ph2_mean_trt, params$ph2_sd_trt, params$ph2_ntrt)
+  
+  post_ph2_c <- update_normal_prior(params$nn$mu0[2], params$nn$sd0[2], 
+                                    params$ph2_mean_plb, params$ph2_sd_plb, params$ph2_n_plb)
+  
+  # A. Update Analysis Prior?
+  if (params$phase2_role %in% c("analysis", "both")) {
+    # Override the original analysis priors with Phase 2 updated priors
+    params$nn$mu0[1] <- post_ph2_t$mean   # Active arm prior mean
+    params$nn$sd0[1] <- post_ph2_t$sd     # Active arm prior SD
+    params$nn$mu0[2] <- post_ph2_c$mean   # Placebo arm prior mean  
+    params$nn$sd0[2] <- post_ph2_c$sd     # Placebo arm prior SD
+    ph2_info_text <- paste0(ph2_info_text, " | Analysis Prior Updated from Ph2")
+  }
+  
+  # B. Update Assurance Truth?
+  if (params$phase2_role %in% c("assurance", "both")) {
+    # Override the assurance parameters with Phase 2 posteriors
+    params$assurance.mu[1] <- post_ph2_t$mean  # Active arm assurance mean
+    params$assurance.sd[1] <- post_ph2_t$sd    # Active arm assurance SD
+    params$assurance.mu[2] <- post_ph2_c$mean  # Placebo arm assurance mean
+    params$assurance.sd[2] <- post_ph2_c$sd    # Placebo arm assurance SD
+    ph2_info_text <- paste0(ph2_info_text, " | Assurance Truth derived from Ph2 Data")
+  }
+  
+  # Add summary information
+  ph2_diff_mean <- post_ph2_t$mean - post_ph2_c$mean
+  ph2_diff_sd <- sqrt(post_ph2_t$var + post_ph2_c$var)
+  ph2_info_text <- paste0("Phase 2 Data Integrated", ph2_info_text, 
+                          " | Ph2 Effect: ", round(ph2_diff_mean, 3), 
+                          " (SD: ", round(ph2_diff_sd, 3), ")")
+}
+
+
+# 3. Define the Search Grid
+n_c_vec <- unique(seq(params$n.min, params$n.max, by = params$n.step), params$n.max)
+
+# ==============================================================================
+# DERIVE COMBINED PRIORS (Active Arm - Placebo Arm)
+# ==============================================================================
+# Since inputs are per arm, we calculate the parameters for the Difference.
+# Mean(Diff) = Mean(T) - Mean(P)
+# Var(Diff)  = Var(T) + Var(P)  [Assuming independence]
+
+# A. Analysis Prior (Used for Bayesian Update)
+prior_mean_diff <- params$nn$mu0[1] - params$nn$mu0[2]
+prior_var_diff  <- params$nn$sd0[1]^2 + params$nn$sd0[2]^2
+
+# B. Assurance Prior and ATIE prior (Used for generating truth in Design) 
+assure_mean_diff <- params$assurance.mu[1] - params$assurance.mu[2]
+assure_var_diff  <- params$assurance.sd[1]^2 + params$assurance.sd[2]^2
+assure_sd_diff   <- sqrt(assure_var_diff)
+
+atie_mean_diff <- params$ATIE.mu[1] - params$ATIE.mu[2]
+atie_var_diff  <- params$ATIE.sd[1]^2 + params$ATIE.sd[2]^2
+atie_sd_diff   <- sqrt(atie_var_diff)
+
+# C. Extract Etas into a Data Frame for Pairing
+# This ensures Index 1 of Crit 1 matches Index 1 of Crit 2
+eta_list <- list()
+for (i in seq_along(params$criteria)) {
+  crit <- params$criteria[[i]]
+  val  <- if(!is.null(crit$etas)) crit$etas else c(0.975)
+  eta_list[[paste0("Eta_", i)]] <- val
+}
+
+# Ensure equal lengths by recycling if necessary (create data.frame pairs columns)
+# This replaces the Cartesian Join logic
+eta_grid_df <- as.data.frame(eta_list)
+eta_grid_dt <- as.data.table(eta_grid_df)
+eta_grid_dt[, Scenario_ID := .I] # Add ID for merging
+
+# D. Create Sample Size Grid
+n_dt <- data.table(n_c = n_c_vec)
+n_dt[, `:=`(
+  n_t = ceiling(n_c * params$n.ratio),
+  Total_N = n_c + ceiling(n_c * params$n.ratio)
+)]
+
+# E. Cross Join Sample Size with Eta Scenarios
+# We Cross Join (CJ) the Ns with the Scenario IDs (not individual etas)
+PoSSce <- CJ(n_c = n_dt$n_c, Scenario_ID = eta_grid_dt$Scenario_ID)
+
+# F. Merge back to get full columns
+PoSSce <- merge(PoSSce, n_dt, by = "n_c")
+PoSSce <- merge(PoSSce, eta_grid_dt, by = "Scenario_ID")
+
+# ==============================================================================
+# 4. EXECUTE CALCULATION (Row-wise Application)
+# ==============================================================================
+
+# We apply the standalone function to each row.
+# We identify the Eta columns dynamically (Eta_1, Eta_2...)
+
+# NOTE: We use by = 1:nrow(PoSSce) to force row-wise execution.
+# This ensures that for every specific combination of Etas, we calculate the exact joint probability.
+
+# Identify Eta Column Names dynamically
+eta_cols <- grep("Eta_", names(PoSSce), value = TRUE)
+
+results_dt <- PoSSce[, {
+  
+  # 1. Extract Etas for this row as a vector
+  # .SD contains the Eta columns because we specify .SDcols below
+  current_etas <- unlist(.SD) 
+  
+  # 2A. Generate Assurance Truth Vector (Refreshed per row)
+  #     Generate assurance (H1 dist)
+  assurance_deltas <- rnorm(params$n.sim, mean = assure_mean_diff, sd = assure_sd_diff)
+  
+  # 2B. Generate ATIE (H0 dist)
+  atie_deltas <- rnorm(params$n.sim, mean = atie_mean_diff, sd = atie_sd_diff)
+  
+  # 3. Call the helper function for each metric
+  list(
+    Type1Error = run_sim_and_check(n_t, 
+                                   n_c, 
+                                   mu_truth = 0,   
+                                   current_etas, 
+                                   nsim = params$n.sim, 
+                                   params$data.parms$sd, 
+                                   params$data.parms$KnownVar, 
+                                   prior_mean_diff, 
+                                   prior_var_diff, 
+                                   params$criteria),
+    
+    PoS        = run_sim_and_check(n_t, 
+                                   n_c, 
+                                   mu_truth = params$data.parms$mu[1] - params$data.parms$mu[2], 
+                                   current_etas,
+                                   nsim = params$n.sim, 
+                                   params$data.parms$sd, 
+                                   params$data.parms$KnownVar, 
+                                   prior_mean_diff, 
+                                   prior_var_diff, 
+                                   params$criteria),
+    
+    Assurance  = run_sim_and_check(n_t, 
+                                   n_c, 
+                                   assurance_deltas,    
+                                   current_etas,
+                                   params$n.sim, 
+                                   params$data.parms$sd, 
+                                   params$data.parms$KnownVar,
+                                   prior_mean_diff, 
+                                   prior_var_diff, 
+                                   params$criteria),
+    
+    ATIE       = run_sim_and_check(n_t, 
+                                   n_c, 
+                                   atie_deltas,    
+                                   current_etas,
+                                   params$n.sim, 
+                                   params$data.parms$sd, 
+                                   params$data.parms$KnownVar,
+                                   prior_mean_diff, 
+                                   prior_var_diff, 
+                                   params$criteria)
+  )
+  
+}, by = .I, .SDcols = patterns("Eta_")] # Pass Eta columns to .SD
+
+# Merge results back (though 'by' usually keeps columns, explicit cbind ensures structure)
+final_design_dt <- cbind(PoSSce, results_dt[, .(Type1Error, PoS, Assurance, ATIE)])
+```
+
+::: {.panel-tabset .nav-fade .nav-pills}
+#### Table of PoS and Type I Error
+
+```{r NNPoSTable}
+#| echo: false
+#| eval: !expr params$DesignStage && params$NNModel
+#| message: false
+#| warning: false
+
+datatable(final_design_dt[, .SD, .SDcols = c("Total_N", eta_cols, "PoS", "Type1Error", "Assurance", "ATIE")],
+          rownames = FALSE,
+          caption = "Summary of Asssurance, Probability of Success and Tpye I Error Rate",
+          options = list(dom = 'Blrtip',
+                         bSort = FALSE,
+                         scrollX = FALSE,
+                         autoWidth = TRUE,
+                         columnDefs = list(list(className = 'dt-center',
+                                                targets = "_all"),
+                                           list(searchable = FALSE,
+                                                targets = (1 + length(eta_cols)):(ncol(final_design_dt[, .SD, .SDcols = c("Total_N", eta_cols, "PoS", "Type1Error", "Assurance", "ATIE")])-1)),
+                                           list(width = "200px",
+                                                targets = "_all")),
+                         pageLength = 12
+                         # lengthMenu = c(4, 8, 12)
+                         ),
+          filter = "top")
+```
+
+#### Visualization of PoS and Type I Error Rate
+
+```{r NNFigure}
+#| echo: false
+#| eval: !expr params$DesignStage && params$NNModel
+#| message: false
+#| warning: false
+
+p <- viz_operating_characteristics(
+  data = final_design_dt, 
+  target_power = params$target.power, 
+  target_alpha = params$target.alpha
+)
+
+p
+```
+:::
+::::
+
+:::: {.content-visible when-meta="params.BNGModel"}
+### Joint Bivariate Normal-gamma Prior on $(\mu, \tau)$
+
+The summary of simulation is given below
+
+```{r BNGEval, eval=params$BNGModel}
+#| echo: false
+#| message: false
+#| warning: false
+
+
+```
+
+::: {.panel-tabset .nav-fade .nav-pills}
+#### Table of PoS
+
+```{r BNGPoS, eval=params$BNGModel}
+#| echo: false
+#| message: false
+#| warning: false
+
+
+```
+
+#### Table of Type 1 Error Rate
+
+```{r BNGType1Error, eval=params$BNGModel}
+#| echo: false
+#| message: false
+#| warning: false
+
+datatable(T1ER,
+          rownames = FALSE,
+          caption = "Summary of Type 1 Error Rate",
+          options = list(dom = 'Blrtip',
+                         bSort = FALSE,
+                         scrollX = FALSE,
+                         autoWidth = TRUE,
+                         columnDefs = list(list(className = 'dt-center',
+                                                targets = "_all"),
+                                           list(searchable = FALSE,
+                                                targets = 5,
+                                                title = "Type 1 Error Rate"),
+                                           list(width = "200px",
+                                                targets = "_all")),
+                         pageLength = max(length(PoSCrit.parms$dTPP), length(PoSCrit.parms$eta))
+                         # lengthMenu = c(4, 8, 12)
+                         ),
+          filter = "top")
+```
+
+#### Graphic Summary of PoS and Type I Error Rate
+
+```{r BNGFigure, eval=params$BNGModel}
+#| echo: false
+#| message: false
+#| warning: false
+
+Overallfig(PoS = PoS, 
+           T1ER = T1ER, 
+           Scenario = list(data.parms = DataGenParms, 
+                           Simulation.parms = params$Simulation.parms,
+                           fig.parms = params$fig.parms))
+
+```
+:::
+::::
+:::::::
+
+::::: {.content-visible when-meta="params.AnalysisStage"}
+## Probability of Success at Interim
+
+### Overview of interim data and evaluation metrics:
+
+```{r InterimData, eval=params$AnalysisStage}
+#| echo: false
+#| message: false
+#| warning: false
+
+```
+
+In this section, we evaluate the probability that the trial will achieve statistical significance at the final analysis, given the data observed at the current interim stage. We utilize two complementary metrics:
+
+1.  **Conditional Probability of Success (CPoS):** The probability of success assuming the true treatment effect is fixed at the currently observed posterior mean. This represents a "best estimate" projection.
+2.  **Predictive Probability of Success (PPoS):** The probability of success integrated over the current posterior distribution. This accounts for the uncertainty in the underlying treatment effect and is generally more conservative.
+
+### Interim Analysis Results
+
+We analyzed the current data and projected the probability of success for the remaining sample size.
+
+-   Interim Data: `r params$Currentdata$n[1]` subjects in active arm and `r params$CurrentData$n[2]` subjects in placebo arm. Observed Mean Difference: `r params$CurrentData$mean[1] - params$CurrentData$mean[2]`.
+-   Remaining Data: `r params$n.trt - params$CurrentData$n[1]` subjects in active and `r params$n.plb - params$CurrentData$n[2]` in placebo arm to be enrolled.
+
+::: {.panel-tabset .nav-fade .nav-pills}
+#### Table of CPoS and PPoS
+
+```{r InterimAnalysisNNModel, eval=params$AnalysisStage&params$NNModel}
+#| echo: false
+#| message: false
+#| warning: false
+
+```
+
+#### Visual Projections
+
+The chart below illustrates the difference. The dashed vertical line represents the performance required from the future subjects to achieve trial success. The CPoS ([Blue]{style="color: steelblue;"}) is narrower because it ignores parameter uncertainty. The PPoS (\[Green{style="color: darkgreen;"}) is wider, acknowledging that our current estimate is just a snapshot.
+
+```{r, params$AnalysisStage}
+#| echo: false
+#| fig.width: 8
+#| fig.height: 5
+
+```
+:::
+
+::: {.callout-caution collapse="true"}
+#### Detailed Interpretation
+:::
+:::::
